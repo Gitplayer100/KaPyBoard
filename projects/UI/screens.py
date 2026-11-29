@@ -336,7 +336,7 @@ class LoadScreen(Screen):
 class HelpScreen(Screen):
     def draw(self, canvas):
         box_width = min(canvas.width - 6, 70)
-        box_height = min(canvas.height - 4, 22)
+        box_height = min(canvas.height - 2, 24)
         box_x = (canvas.width - box_width) // 2
         box_y = (canvas.height - box_height) // 2
         canvas.box(box_x, box_y, box_width, box_height, CYAN, title="Help & Controls")
