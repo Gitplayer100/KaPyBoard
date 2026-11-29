@@ -343,7 +343,15 @@ class HelpScreen(Screen):
         canvas.center(box_y + 1, "Press Esc to return", GRAY, box_x, box_width)
         guides = [
             ("[Main Menu]", [("Up / Down", "Move between options"), ("Enter", "Select option"), ("Esc", "Exit")]),
-            ("[Kanban Board]", [("< / >", "Navigate boards"), ("Up", "Edit title"), ("Enter", "Open tasks"), ("Down", "Menu bar")]),
+            ("[Kanban Board]", [
+                ("< / >", "Navigate boards"),
+                ("Up", "Edit title"),
+                ("Enter", "Open tasks"),
+                ("Down", "Menu bar"),
+                ("Rename Board", "Change board name"),
+                ("Move Board", "Change board position"),
+                ("Move Task", "Transfer task to another board"),
+            ]),
             ("[Task Checklist]", [("Up / Down", "Move items"), ("Enter / Space", "Toggle [x]"), ("Down", "Menu bar")]),
         ]
         y = box_y + 3
