@@ -79,16 +79,16 @@ KaPyBoard/
 
 - **Language:** Python 3.10 or newer (tested on Python 3.13)
 - **Dependencies:** None (100% Python Standard Library: `abc`, `datetime`, `json`, `os`, `pathlib`, `sys`, `tempfile`, `unittest`, `msvcrt`/`termios`)
-- **Supported OS:** Windows 10/11, macOS (tested on macOS 26.0.1 with Python 3.13.2). Linux is untested.
+- **Supported OS:** Windows 10/11 & MacOS (Linux Untested)
 
 ### How to Run
 
-#### Option A: Windows Batch File (Recommended)
+#### Option A: Windows Batch File (For Windows)
 Double-click `run_kapyboard.bat` 
 
-#### Option B: macOS Terminal Launcher
+#### Option B: macOS Terminal Launcher (For MacOS)
 
-Install [Python 3.10 or newer](https://www.python.org/downloads/macos/), then double-click `run_kapyboard.command` in Finder. KaPyBoard opens in Terminal. You can also run `./run_kapyboard.command` from the repository root. If the launcher lacks execute permission, run `chmod +x run_kapyboard.command` there and try again.
+Double-click `run_kapyboard.command`
 
 #### Option C: Visual Studio Code (VSC)
 Run `projects/main.py` via VSC (Python required).
@@ -166,3 +166,6 @@ In compliance with the IT121AL AI Use Guidelines:
 | Nov 2026 | Gemini | Feature integration & UI cleanup | Unified `Priority` (`1–10` / `Low–High`), ISO date validation, 2-screen `TaskScreen` flow | Replaced fragile date math with `datetime.date.fromisoformat()` and verified edge cases |
 | Nov 2026 | Gemini | Automated testing & documentation | 12-case `unittest` suite and README updates | Executed all tests and verified TUI rendering on `80x24` and `120x30` |
 | Dec 2026 | Codex | macOS launcher and documentation | Finder `.command` launcher with Python version checks | Verified Finder startup, keyboard navigation, JSON save/export/reload, and all 12 unit tests on macOS |
+
+## 11. Cut Content (Bonus)
+- Features that were removed : Auto Scale, Keybind Shortcut & Customization, UI Customization, Layout Settings for Board View.
