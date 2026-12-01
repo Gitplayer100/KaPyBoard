@@ -20,6 +20,7 @@ from Exception import (
 )
 
 MAX_LEN = 40
+MAX_DESCRIPTION_LEN = 120
 MAX_BOARDS = 12
 
 
@@ -90,12 +91,26 @@ class PersonalTask(Task):
 
     PRIORITIES = ("Low", "Medium", "High")
 
-    def __init__(self, title, priority="Medium", due_date=None, done=False):
+    def __init__(self, title, priority="Medium", due_date=None, done=False, description=""):
         super().__init__(title)
         self.items = []
         self.priority = priority
         self.due_date = due_date
         self.done = bool(done)
+        self.description = description
+
+    @property
+    def description(self):
+        return self._description
+
+    @description.setter
+    def description(self, value):
+        if not isinstance(value, str) or not value.strip().isprintable():
+            raise ValidationError("Description must be a single line of text.")
+        description = value.strip()
+        if len(description) > MAX_DESCRIPTION_LEN:
+            raise ValidationError(f"Description cannot exceed {MAX_DESCRIPTION_LEN} characters.")
+        self._description = description
 
     @property
     def priority(self):
@@ -167,6 +182,7 @@ class PersonalTask(Task):
         return {
             "type": "personal",
             "title": self.title,
+            "description": self.description,
             "priority": self.priority,
             "due_date": self.due_date,
             "done": self.done,
@@ -182,6 +198,7 @@ class PersonalTask(Task):
             priority=data.get("priority", "Medium"),
             due_date=data.get("due_date"),
             done=done,
+            description=data.get("description", ""),
         )
         task.items = items
         return task
@@ -244,6 +261,24 @@ class Board:
             self.columns[index].title = new_title
         else:
             raise InvalidBoardStateError("Invalid column index.")
+
+    def move_task(self, source_index, task_index, destination_index):
+        """Transfer the existing task to the end of another column."""
+        if not all(type(index) is int for index in (source_index, task_index, destination_index)):
+            raise InvalidBoardStateError("Column and task indices must be integers.")
+        if not (0 <= source_index < len(self.columns) and 0 <= destination_index < len(self.columns)):
+            raise InvalidBoardStateError("Invalid column index.")
+        if source_index == destination_index:
+            raise InvalidBoardStateError("Select a different board.")
+
+        source = self.columns[source_index]
+        if not 0 <= task_index < len(source.tasks):
+            raise InvalidBoardStateError("Invalid task index.")
+
+        task = source.tasks[task_index]
+        self.columns[destination_index].tasks.append(task)
+        source.remove_task(task_index)
+        return task
 
     def to_dict(self):
         return {

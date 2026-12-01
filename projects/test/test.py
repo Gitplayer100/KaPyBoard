@@ -15,7 +15,7 @@ from Exception import (
     ProjectNotFoundError,
     ValidationError,
 )
-from models import MAX_BOARDS, MAX_LEN, Board, Column, PersonalTask, Project, Task
+from models import MAX_BOARDS, MAX_DESCRIPTION_LEN, MAX_LEN, Board, Column, PersonalTask, Project, Task
 from storage import JsonRepository
 from UI.layout import Layout
 from UI.terminal import Canvas
@@ -118,6 +118,42 @@ class TestModelsAndOOP(unittest.TestCase):
         with self.assertRaises(InvalidBoardStateError):
             board.add_column("Overflow")
 
+    def test_description_validates_length_and_can_be_cleared(self):
+        task = PersonalTask("Prepare defense", description="  Bring slides  ")
+        self.assertEqual(task.description, "Bring slides")
+
+        description = "x" * MAX_DESCRIPTION_LEN
+        task.description = description
+        for invalid in (description + "x", "First line\nSecond line", 42):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(ValidationError):
+                    task.description = invalid
+                self.assertEqual(task.description, description)
+
+        task.description = "  "
+        self.assertEqual(task.description, "")
+
+    def test_move_task_transfers_the_same_object_by_index(self):
+        board = Board()
+        source, destination, _ = board.columns
+        keep = source.add_task("Repeated title")
+        moved = source.add_task("Repeated title")
+        existing = destination.add_task("Already there")
+
+        self.assertIs(board.move_task(0, 1, 1), moved)
+        self.assertEqual(source.tasks, [keep])
+        self.assertEqual(destination.tasks, [existing, moved])
+
+    def test_invalid_move_keeps_tasks_in_their_columns(self):
+        board = Board()
+        task = board.columns[0].add_task("Keep this task")
+        for indices in ((-1, 0, 1), (0, 0, -1), (0, -1, 1), (0, 1, 1),
+                        (0, 0, len(board.columns)), (0, 0, 0), (0, "0", 1)):
+            with self.subTest(indices=indices):
+                with self.assertRaises(InvalidBoardStateError):
+                    board.move_task(*indices)
+                self.assertEqual([column.tasks for column in board.columns], [[task], [], []])
+
 
 class TestPersistence(unittest.TestCase):
     """Unit tests covering JSON save, load, backward compatibility, and error handling."""
@@ -129,15 +165,22 @@ class TestPersistence(unittest.TestCase):
             task = project.board.columns[0].add_task("Finish README")
             task.priority = "9"
             task.due_date = "2026-12-01"
+            task.description = "Add setup instructions and shortcuts"
+            task.add_item("Review the instructions").toggle()
             task.toggle()
+            project.board.move_task(0, 0, 1)
 
             saved_name = repo.save_project(project)
             loaded = repo.load_project(saved_name)
-            loaded_task = loaded.board.columns[0].tasks[0]
+            self.assertEqual(loaded.board.columns[0].tasks, [])
+            loaded_task = loaded.board.columns[1].tasks[0]
 
             self.assertEqual(loaded.title, "KaPyBoard v1.1")
             self.assertEqual(loaded_task.priority, "9")
             self.assertEqual(loaded_task.due_date, "2026-12-01")
+            self.assertEqual(loaded_task.description, "Add setup instructions and shortcuts")
+            self.assertEqual(loaded_task.items[0].title, "Review the instructions")
+            self.assertTrue(loaded_task.items[0].done)
             self.assertTrue(loaded_task.is_completed())
             self.assertTrue((Path(tmpdir) / "project_exports" / "project_json" / f"{saved_name}.json").exists())
 
@@ -152,6 +195,8 @@ class TestPersistence(unittest.TestCase):
         })
         self.assertTrue(legacy_done.is_completed())
         self.assertFalse(legacy_wip.is_completed())
+        self.assertEqual(legacy_done.description, "")
+        self.assertEqual(legacy_wip.description, "")
 
     def test_10_missing_and_corrupt_files_raise_domain_exceptions(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -208,6 +253,40 @@ class TestUIScreens(unittest.TestCase):
             self.assertFalse(ts.key("ENTER"))
             self.assertEqual(col.tasks[0].priority, "High")
             self.assertEqual(col.tasks[0].due_date, "2026-12-05")
+
+    def test_task_screen_edits_description_and_moves_selected_task(self):
+        project = Project("Flow")
+        source, other_board, destination = project.board.columns
+        keep = source.add_task("Keep in To-Do")
+        moved = source.add_task("Move to Done")
+        description = "Bring the updated files to the presentation"
+        keys = ["DOWN", "d", *description, "ENTER", "m", "DOWN", "ENTER", " ", "ESC"]
+        app = _FakeApp(project, None, keys=keys)
+        screen = screens.TaskScreen(app, source)
+
+        screen.run()
+
+        self.assertEqual(app.term.keys, [])
+        self.assertEqual(source.tasks, [keep])
+        self.assertEqual(other_board.tasks, [])
+        self.assertEqual(destination.tasks, [moved])
+        self.assertEqual(moved.description, description)
+        self.assertEqual(screen.list_index, 0)
+
+    def test_task_screen_cancels_edit_and_move_with_escape(self):
+        project = Project("Flow")
+        source, *destinations = project.board.columns
+        task = source.add_task("Keep original")
+        task.description = "Original note"
+        keys = ["D", "x", "ESC", "M", "DOWN", "ESC", "ESC"]
+        app = _FakeApp(project, None, keys=keys)
+
+        screens.TaskScreen(app, source).run()
+
+        self.assertEqual(app.term.keys, [])
+        self.assertEqual(task.description, "Original note")
+        self.assertEqual(source.tasks, [task])
+        self.assertTrue(all(not column.tasks for column in destinations))
 
 
 if __name__ == "__main__":

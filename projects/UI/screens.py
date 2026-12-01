@@ -4,7 +4,7 @@ Every screen extends the base Screen class, handling draw(canvas) and key(key) e
 """
 from datetime import date
 from Exception import KPBException
-from models import MAX_BOARDS, MAX_LEN, Project
+from models import MAX_BOARDS, MAX_DESCRIPTION_LEN, MAX_LEN, Project
 from storage import sanitize_filename
 from UI.terminal import BOLD, CYAN, GRAY, RED, REVERSE, truncate
 
@@ -18,11 +18,11 @@ LOGO = [
 ]
 
 
-def typing(text, key_press):
+def typing(text, key_press, max_length=MAX_LEN):
     """Apply one keystroke to a line of text being edited."""
     if key_press == "BACKSPACE":
         return text[:-1]
-    if len(key_press) == 1 and key_press.isprintable() and len(text) < MAX_LEN:
+    if len(key_press) == 1 and key_press.isprintable() and len(text) < max_length:
         return text + key_press
     return text
 
@@ -67,23 +67,29 @@ class Screen:
         self.term.draw(canvas)
         self.term.key()
 
-    def ask(self, label, text=""):
+    def ask(self, label, text="", *, max_length=MAX_LEN):
         while True:
             canvas = self.term.canvas()
             self.draw(canvas)
             box_width = min(canvas.width - 4, 60)
+            input_width = max(1, box_width - 4)
+            display = text + "_"
+            rows = [display[start:start + input_width] for start in range(0, len(display), input_width)]
+            rows = rows[-max(1, canvas.height - 6):]
             x = (canvas.width - box_width) // 2
-            y = canvas.height // 2 - 2
-            canvas.clear(x, y, box_width, 5)
-            canvas.box(x, y, box_width, 5, CYAN, title=label)
-            canvas.put(x + 2, y + 2, (text + "_")[-(box_width - 4):], CYAN + BOLD)
+            box_height = len(rows) + 4
+            y = (canvas.height - box_height + 1) // 2
+            canvas.clear(x, y, box_width, box_height)
+            canvas.box(x, y, box_width, box_height, CYAN, title=label)
+            for row_index, row in enumerate(rows):
+                canvas.put(x + 2, y + 2 + row_index, row, CYAN + BOLD)
             self.term.draw(canvas)
             key_press = self.term.key()
             if key_press == "ENTER":
                 return text
             if key_press == "ESC":
                 return None
-            text = typing(text, key_press)
+            text = typing(text, key_press, max_length)
 
     def attempt(self, action):
         """Run an action and handle domain exceptions gracefully."""
@@ -373,6 +379,7 @@ class HelpScreen(Screen):
             ("[Task List]", [
                 ("Up / Down", "Move between tasks"),
                 ("Enter / Space", "Toggle [x] done"),
+                ("M / D", "Move task / edit description"),
                 ("Down", "Menu bar (Add, Delete, Edit Priority & Due)"),
             ]),
         ]
@@ -587,11 +594,17 @@ class TaskScreen(Screen):
         width = canvas.width - 4
         height = canvas.height - 6
         self.title_bar(canvas, 2, 0, width, self.column.title, self.focus == "title")
-        if tasks and 0 <= self.list_index < len(tasks):
-            canvas.put(4, 2, truncate(self.task_meta_text(tasks[self.list_index]), width - 6), GRAY)
         completed = sum(1 for task in tasks if task.is_completed())
         box_title = f"Tasks lists  ({completed}/{len(tasks)} done)" if tasks else "Tasks lists  (empty)"
         canvas.box(2, 3, width, height, RED if self.deleting else CYAN if self.focus == "list" else GRAY, title=box_title)
+
+        if 0 <= self.list_index < len(tasks):
+            task = tasks[self.list_index]
+            canvas.put(4, 2, truncate(self.task_meta_text(task), width - 6), GRAY)
+            if task.description:
+                canvas.put(5, 4, truncate(f"Description: {task.description}", width - 10), GRAY)
+            if self.focus == "list" and not self.deleting:
+                canvas.put(5, canvas.height - 5, truncate("M Move task | D Description", width - 10), GRAY)
 
         cap = height - 4
         self.scroll_offset = max(0, min(max(self.scroll_offset, self.list_index - cap + 1), self.list_index, len(tasks) - cap))
@@ -611,6 +624,47 @@ class TaskScreen(Screen):
             canvas.put(x, y, f" {name} " if is_ret else name, CYAN + BOLD + REVERSE if (self.focus == "bar" and button_index == self.bar_index) else (BOLD if is_ret else ""))
         canvas.put(13, y, "|", GRAY)
         canvas.put(28, y, "|", GRAY)
+
+    def move_selected_task(self):
+        board = self.app.project.board
+        if len(board.columns) < 2:
+            self.info("Add another board before moving a task.")
+            return
+
+        source_index = board.columns.index(self.column)
+        destinations = [index for index in range(len(board.columns)) if index != source_index]
+        selected = 0
+        while True:
+            canvas = self.term.canvas()
+            self.draw(canvas)
+            width = min(canvas.width - 4, 52)
+            visible = min(len(destinations), max(1, canvas.height - 6))
+            height = visible + 4
+            x, y = (canvas.width - width) // 2, (canvas.height - height) // 2
+            canvas.clear(x, y, width, height)
+            canvas.box(x, y, width, height, CYAN, title="Move task to board")
+            start = max(0, selected - visible + 1)
+            for row, index in enumerate(range(start, start + visible), start=1):
+                board_index = destinations[index]
+                name = f"{board_index + 1}. {board.columns[board_index].title}"
+                style = CYAN + BOLD + REVERSE if index == selected else ""
+                canvas.put(x + 2, y + row, truncate(name, width - 4), style)
+            canvas.center(y + height - 2, truncate("Up/Down   Enter moves   Esc cancels", width - 4), GRAY, x, width)
+            self.term.draw(canvas)
+
+            key_press = self.term.key()
+            if key_press in ("UP", "DOWN"):
+                selected = step(selected, key_press, len(destinations))
+            elif key_press == "ESC":
+                return
+            elif key_press == "ENTER":
+                destination = destinations[selected]
+                if self.attempt(lambda: board.move_task(source_index, self.list_index, destination)):
+                    self.list_index = max(0, min(self.list_index, len(self.column.tasks) - 1))
+                    if not self.column.tasks:
+                        self.focus = "title"
+                    self.info("Task moved", f"To {board.columns[destination].title}")
+                return
 
     def key(self, key_press):
         tasks = self.column.tasks
@@ -652,6 +706,13 @@ class TaskScreen(Screen):
                     self.focus = "bar"
             elif key_press in ("ENTER", " ") and tasks:
                 tasks[self.list_index].toggle()
+            elif key_press in ("m", "M") and tasks:
+                self.move_selected_task()
+            elif key_press in ("d", "D") and tasks:
+                task = tasks[self.list_index]
+                description = self.ask("Description (blank clears)", task.description, max_length=MAX_DESCRIPTION_LEN)
+                if description is not None:
+                    self.attempt(lambda: setattr(task, "description", description))
         else:
             if key_press in ("LEFT", "RIGHT"):
                 self.bar_index = step(self.bar_index, key_press, len(TASK_BOTTOM))

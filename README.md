@@ -24,6 +24,8 @@
   - Create, delete, and toggle tasks (`[x]` / `[ ]`) inside each board's full-screen task list (`TaskScreen`).
   - Completed tasks display progress counts (`x/y done`) and appear dimmed on the Kanban board overview.
   - Assign task **Priority** (`1–10` or `Low`, `Medium`, `High`) and **Due Date** (`YYYY-MM-DD` validated via step-by-step Year, Month, Day prompts).
+  - Move a task to another column and keep its priority, due date, completion status, checklist, and description.
+  - Add an optional task description of up to 120 characters. Descriptions are included in project saves and JSON exports.
 - **Safer JSON Persistence & File Management:**
   - **Dedicated Save & Automatic Export:** Saving a project persists it to project_saves/ and automatically exports a copy to project_exports/project_json/.
   - **Safer Persistence:** Safe file writes (via temporary files and os.replace) to prevent corrupted saves.
@@ -41,10 +43,10 @@ KaPyBoard is structured around formal OOP principles:
 | OOP Principle | Implementation in KaPyBoard | Domain Benefit |
 | :--- | :--- | :--- |
 | **Abstraction** | Abstract base class `Task(Titled, ABC)` defines abstract method `details()` using Python's `abc` module. | Enforces a consistent task interface across subclasses. |
-| **Encapsulation** | `Titled` base class with `@property` / `@title.setter` (`MAX_LEN = 40`, non-empty) plus `PersonalTask` `@priority` (`1–10` or `Low/Medium/High`) and `@due_date` (`YYYY-MM-DD`) setters. | Prevents corrupted or invalid entity states across the system. |
+| **Encapsulation** | `Titled` validates titles and `PersonalTask` validates priority, due date, and description through property setters. | Prevents invalid entity states across the system. |
 | **Inheritance** | `Task(Titled, ABC)`, `PersonalTask(Task)`, `ChecklistItem(Titled)`, `Column(Titled)`, `Project(Titled)`, and `KPBException` hierarchy. | Promotes clean hierarchy, code reusability, and intuitive class models. |
 | **Polymorphism** | `PersonalTask` overrides `details()` and `is_completed()`, and provides `toggle()` for task completion state. | Allows UI components to interact with task objects through a unified interface. |
-| **Composition & Aggregation** | `Project` contains `Board`; `Board` manages `Column`s; `Column` owns `PersonalTask`s; `PersonalTask` owns `ChecklistItem`s. | Faithfully models the structural containment hierarchy of a Kanban board. |
+| **Composition & Aggregation** | `Project` contains a `Board`, whose `move_task` method transfers an existing `PersonalTask` between `Column`s. Each task owns its `ChecklistItem`s. | A move changes the column while keeping the task and its checklist together. |
 | **Custom Exceptions** | `KPBException`, `ValidationError`, `InvalidBoardStateError`, `PersistenceError`, `ProjectNotFoundError`, `CorruptDataError`. | Provides robust domain error handling that prevents runtime CLI crashes. |
 
 ---
@@ -111,6 +113,8 @@ Run `projects/main.py` via VSC (Python required).
 | | `Rename Board` | Choose a board number (`1–N`) and enter a new board name |
 | | `Save Project` | Persist project state to JSON in `project_saves/` |
 | **Task List** | `Space` / `Enter` | Toggle task completion (`[x]` / `[ ]`) |
+| | `M` on a task | Choose a destination board with `Up` / `Down` and press `Enter` to move the task |
+| | `D` on a task | Edit its description. Clear the text and press `Enter` to remove it |
 | | `DOWN-arrow` to Bottom Bar | Navigate to `Add list`, `Delete lists`, `Edit Priority & Due Date`, `RETURN` |
 | | `Add list` | Prompt and add a new task to the current board |
 | | `Delete lists` | Enter task deletion mode |
@@ -121,7 +125,7 @@ Run `projects/main.py` via VSC (Python required).
 
 ## 7. Automated Testing
 
-KaPyBoard includes a standard-library `unittest` suite in `projects/test/test.py` with **12 test cases** verifying encapsulation, abstract `Task` enforcement, `PersonalTask` priority and calendar due-date validation, board column limits and renaming, JSON save/load persistence and error handling, and 2-screen TUI navigation.
+KaPyBoard includes a standard-library `unittest` suite in `projects/test/test.py` with **17 test cases** covering the OOP models, task moves, description validation, JSON save/load compatibility, and TUI navigation.
 
 Run tests from the repository root or `projects/` directory:
 ```powershell
@@ -137,7 +141,6 @@ python -m unittest discover -s projects/test -v
 ## 8. Known Limitations
 
 - Designed as a single-user local terminal application without multi-user networking or user accounts (no credentials required).
-- Moving tasks directly between columns and standalone task descriptions were intentionally omitted in Version 1.1 to keep the 2-screen interface focused and uncluttered.
 - Keyboard raw-input handling is tested on Windows 10/11; Linux/macOS support uses POSIX `termios` and remains untested.
 
 ---
@@ -156,6 +159,7 @@ In compliance with the IT121AL AI Use Guidelines:
 
 | Date | AI Tool | Purpose | What AI Suggested | Verified / Changed |
 | :--- | :--- | :--- | :--- | :--- |
+| Dec 2026 | Codex | Task moves and descriptions | Board-level task transfers and an optional description in the task list | Tested moves, cancellation, validation, JSON round-trips, and older saves |
 | Nov 2026 | Gemini | Architecture refactoring & persistence | Modular OOP layout and atomic `os.replace` JSON saves | Reviewed structure, integrated custom exceptions, tested save/load round-trips |
 | Nov 2026 | Gemini | Feature integration & UI cleanup | Unified `Priority` (`1–10` / `Low–High`), ISO date validation, 2-screen `TaskScreen` flow | Replaced fragile date math with `datetime.date.fromisoformat()` and verified edge cases |
 | Nov 2026 | Gemini | Automated testing & documentation | 12-case `unittest` suite and README updates | Executed all tests and verified TUI rendering on `80x24` and `120x30` |
